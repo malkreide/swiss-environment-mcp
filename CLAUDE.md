@@ -105,11 +105,12 @@ geantwortet hat.
   `curl` auf `api.github.com` geht durch den Agent-Proxy und kommt
   **authentifiziert** heraus. `api.github.com/user` liefert `malkreide`,
   `api.github.com/rate_limit` meldet `core: limit=15000` — das ist kein
-  anonymes Kontingent.
+  anonymes Kontingent. Am 12.12.2026 mit denselben Werten bestätigt.
 
   Was der Proxy wirklich tut, ist nicht sperren, sondern **auf die
-  konfigurierten Repos begrenzen**. Geprüft und mit 200 beantwortet wurden am
-  19.9.:
+  konfigurierten Repos begrenzen** — genauer: auf die repo-förmigen
+  API-Routen der konfigurierten Repos. Geprüft und mit 200 beantwortet wurden
+  am 19.9. und erneut am 12.12.2026:
 
   ```bash
   curl -sS https://api.github.com/repos/<owner>/<repo>/branches/main
@@ -118,6 +119,15 @@ geantwortet hat.
   curl -sS https://api.github.com/rate_limit
   curl -sS https://api.github.com/user
   ```
+
+  **«Auf die Repos begrenzt» heisst nicht «alles zu diesen Repos».** Am
+  12.12.2026 fiel die HTML-Seite des **eigenen** Repos,
+  `github.com/<owner>/<repo>/labels`, mit 403. Zurück kam keine HTML-Seite,
+  sondern die JSON-Absage «sessions are bound …», die unten zitiert ist. In der
+  anderen Richtung liefert `raw.githubusercontent.com` auch für ein **nicht**
+  konfiguriertes Repo 200 (`register-mcp`, `main/README.md`): Das CDN ist nicht
+  begrenzt. Ob dabei ein Token mitgeht, sagt dieser 200 nicht, denn
+  `register-mcp` ist öffentlich.
 
   **Repo-eigen heisst dabei nicht «geht».** Der Proxy entscheidet über die
   *Route*, das Token über die *Berechtigung* — zwei Schichten, und beide
@@ -128,17 +138,20 @@ geantwortet hat.
   403 Resource not accessible by integration
   ```
 
-  Das ist die Token-Schicht, nicht der Proxy. Die beiden Absagen lassen sich am
-  Text auseinanderhalten — «not accessible by integration» kommt von GitHub,
-  «sessions are bound to their configured repositories» vom Proxy. Wer sie
-  verwechselt, hält eine Berechtigungsgrenze für eine Proxy-Sperre und sucht
-  einen Umweg, den es nicht braucht, oder umgekehrt. Aufgedeckt von einem
+  Das ist die Token-Schicht, nicht der Proxy. Die Absagen lassen sich am Text
+  auseinanderhalten — «not accessible by integration» kommt von GitHub, die
+  zwei Texte unten («sessions are bound …», «GitHub access to this repository
+  is not enabled …») kommen vom Proxy. Wer sie verwechselt, hält eine
+  Berechtigungsgrenze für eine Proxy-Sperre und sucht einen Umweg, den es
+  nicht braucht, oder umgekehrt. Aufgedeckt von einem
   Codex-Review auf PR #125 (P2), nachdem hier pauschal «repo-eigene Pfade
   antworten mit 200» gestanden hatte — im selben Commit, der den 403 auf
   `protection` schon dokumentierte.
 
-  Ein Pfad ausserhalb (hier `api.github.com/octocat`) fällt dagegen mit 403 und
-  genau der Meldung, die oben der HTML-Seite zugeschrieben war:
+  Ein Pfad, der keine Repo-Route ist, fällt dagegen mit 403 und dieser
+  Meldung — für `api.github.com/octocat` am 19.9. und am 12.12.2026 wörtlich
+  gleich, für die HTML-Seite `github.com/<owner>/<repo>/labels` am 29.8. und
+  am 12.12.2026:
 
   ```
   This GitHub API path is not available: sessions are bound to their
@@ -150,15 +163,50 @@ geantwortet hat.
   stand die ganze Zeit da. Gelesen wurde sie als zweite Variante desselben
   Neins.
 
-  Die andere zitierte Meldung («GitHub access is not enabled for this
-  session») kam am 19.9. auf keinem der geprüften Pfade. Ob sich die Umgebung
-  geändert hat oder ob damals ein nicht repo-eigener Pfad abgefragt wurde, ist
-  nicht mehr feststellbar; als Beschreibung des heutigen Verhaltens taugt sie
-  nicht.
+  **Ein fremdes Repo bekommt eine dritte Absage.** Am 12.12.2026 antworteten
+  `repos/malkreide/register-mcp/branches/main` und `…/labels` beide mit 403:
+
+  ```
+  GitHub access to this repository is not enabled for this session. If this
+  session has an add_repo tool (it may be a deferred tool that has to be
+  loaded first), use it to request access to the repository you need, then
+  retry. […]
+  ```
+
+  Hier stand, die Meldung «GitHub access is not enabled for this session»
+  tauge nicht als Beschreibung des heutigen Verhaltens. Das ist widerlegt, in
+  abgewandelter Form: Am 29.8. endete der Satz mit «An org admin must connect
+  the Claude GitHub App for this organization» (auf welchem Pfad, ist nicht
+  festgehalten), heute nennt er das Repository
+  und verweist auf `add_repo` statt auf einen Admin. Die Messung vom 19.9.
+  enthielt keinen Pfad eines fremden Repos; das erklärt wahrscheinlich, warum
+  der Text damals nicht kam. Belegt ist es nicht. Ob `add_repo` die zwei
+  Anfragen freischaltet, ist nicht ausprobiert — es ändert den Zustand der
+  Session.
+
+  Drei Absagen, zwei Absender — Stand 12.12.2026:
+
+  | Text beginnt mit | Absender | Fall | `x-github-request-id` |
+  |---|---|---|---|
+  | `Resource not accessible by integration` | GitHub (Token) | erlaubte Route, fehlende Berechtigung | vorhanden |
+  | `GitHub access to this repository is not enabled` | Proxy | fremdes Repo | fehlt |
+  | `This GitHub API path is not available` | Proxy | keine Repo-Route | fehlt |
+
+  Die Kopfzeile ist das zweite Merkmal für den Fall, dass sich ein Text
+  ändert: GitHub setzt sie, der Proxy nicht. Positivkontrolle war eine
+  200er-Antwort derselben Minute, die sie trug. Nur prüfen, ob sie da ist,
+  nicht ihren Wert ausgeben.
+
+  **Bei `curl -D -` ist die erste Statuszeile die des Proxys.** Sie lautet
+  `200 Connection established` und gehört zum Tunnel, nicht zu GitHub. Wer nur
+  sie liest, misst für jede Anfrage 200. Am 12.12.2026 so passiert und nur
+  bemerkt, weil `protection` damit plötzlich «200» hatte, Sekunden nach dem
+  403 derselben Abfrage. Massgeblich ist die letzte Statuszeile, oder gleich
+  `-w '%{http_code}'`.
 
   **Was das praktisch ändert:** Fehlt eine Auskunft im MCP-Werkzeug, heisst das
   nicht, dass sie unerreichbar ist. Erst den Pfad direkt probieren. Und die
-  `X-RateLimit`-Frage von oben hat damit eine Antwort — `rate_limit` nennt
+  `X-RateLimit`-Frage unten hat damit eine Antwort — `rate_limit` nennt
   Topf, Limit und Reset-Zeitpunkt, statt sie aus Beobachtungszeitpunkten zu
   schätzen.
 - **Die Sperre gilt nicht dem Dienst, sondern dem Zugangspfad.** Unmittelbar
@@ -168,9 +216,16 @@ geantwortet hat.
   als Entwarnung für die gesperrte nehmen.
 
 Wann die Sperre fällt, geben diese Beobachtungen nicht her. Die Meldung nennt
-keinen Zeitpunkt, und die `X-RateLimit`-Kopfzeilen sind hinter dem Proxy nicht
-zu sehen. Belegt sind drei gesperrte Zeitpunkte — 11:14, 11:16 und 11:19 UTC.
-Wer daraus eine Dauer macht, hat sie erfunden.
+keinen Zeitpunkt, und Kopfzeilen mit einem Reset-Zeitpunkt lagen nicht vor.
+Belegt sind drei gesperrte Zeitpunkte — 11:14, 11:16 und 11:19 UTC. Wer daraus
+eine Dauer macht, hat sie erfunden.
+
+Hier stand, die `X-RateLimit`-Kopfzeilen seien hinter dem Proxy nicht zu sehen.
+Für schlichtes `curl` stimmt das heute nicht: Am 12.12.2026 kamen
+`x-ratelimit-limit`, `-remaining`, `-reset` und `-resource` durch den Proxy
+(geprüft nur, ob sie da sind). Ob der Proxy sie am 29.8. ebenso durchliess, ist
+nicht gemessen — abgefragt wurde damals über ein Werkzeug, dessen Meldung keine
+Kopfzeilen mitgibt.
 
 **Dieselbe Falle bei einer Konfigurationsoption: die Vorgabe lesen, bevor man
 einen Schlüssel für wirkungslos hält.** Am 29.8.2026 fielen die
