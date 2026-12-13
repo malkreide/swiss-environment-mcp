@@ -450,7 +450,7 @@ Regeln und Kontexte) läuft hier genau **ein** Ruleset,
 
 | Ruleset | gilt für | Regeln |
 |---|---|---|
-| `main` | `refs/heads/main` | `deletion`, `non_fast_forward`, required status checks (Liste unten, **strict**) |
+| `main` | `refs/heads/main` | `deletion`, `non_fast_forward`, required status checks (Liste unten, **strict**, nur aus GitHub Actions) |
 
 Required auf `main` sind fünf Kontexte — genau die Jobs, die auf jedem PR
 gegen `main` berichten:
@@ -496,6 +496,36 @@ Wie das im Betrieb aussieht, zeigt der 12.12.2026:
 Ob GitHub den Merge ohne das Update verweigert hätte, ist nicht ausprobiert.
 Der Ablauf passt zur Regel, belegt ist der Zusammenhang nicht.
 
+**Die Kontexte sind an GitHub Actions gebunden.** Neben dem Namen (`context`)
+trägt jeder der fünf Einträge `integration_id: 15368` (gemessen 13.12.2026).
+Das ist die App `github-actions`: Alle fünf Check-Runs auf `8b0fef1`, dem
+ersten Head von #158, melden `app.id` 15368. GitHub beschreibt den Parameter
+so:
+
+```
+The optional integration ID that this status check must originate from.
+```
+
+Was bei anderer Herkunft geschieht, sagt die Doku zu den Rulesets: «If the
+status is set by any other person or integration, merging won't be allowed.»
+Ein gleichnamiger Kontext aus einer anderen Quelle erfüllt die Regel also
+nicht, etwa ein Commit-Status `lint`, den jemand mit Schreibrecht über die API
+setzt. Ausprobiert ist das nicht; so steht es in der Doku.
+
+**Daneben `do_not_enforce_on_create: true`:** «Allow repositories and branches
+to be created if a check would otherwise prohibit it.» Die Regel erfasst nur
+`refs/heads/main`, und `deletion` verhindert, dass `main` verschwindet. Der
+Parameter greift hier also nur, wenn `main` neu angelegt würde. Das ist
+erschlossen, nicht ausprobiert. Eine Beschriftung im UI nennt die Doku dafür
+nicht.
+
+**Für den Stand der Checks die Check-Runs fragen, nicht den Commit-Status.**
+`commits/<sha>/status` meldete auf demselben grünen Head (`8b0fef1`)
+`state: pending` bei `total_count: 0` (13.12.2026). Diese Abfrage kennt nur
+Commit-Status, und davon gibt es hier keinen; alle fünf Kontexte kommen als
+Check-Run. «Pending» hiess dort «nichts gemeldet», nicht «CI läuft».
+Massgeblich ist `commits/<sha>/check-runs`.
+
 **Verlässlicher als die Ruleset-Liste ist die Abfrage pro Branch.** Sie liefert
 die Regeln, die auf einem Branch tatsächlich greifen, gleich aus welchem Ruleset
 sie stammen:
@@ -529,7 +559,9 @@ und sieben Kontexte:
 - **Ein Kontext im Ruleset und der Name des Jobs, der ihn setzt, sind zwei
   Dinge.** Wer den Jobnamen ändert, ohne das Ruleset mitzuziehen, hinterlässt
   einen Kontext, der nie wieder berichtet — genau so hingen die zwei
-  `codex-gate`-Zeilen bis zu ihrer Streichung in der Luft.
+  `codex-gate`-Zeilen bis zu ihrer Streichung in der Luft. Dasselbe gilt für
+  die Quelle: Wer einen Job aus GitHub Actions in einen anderen Dienst
+  verlegt, muss im Ruleset mit dem Namen auch `integration_id` ändern.
 - **`image-size` ist nicht required.** Ein Doku-PR wird davon nicht gehalten,
   und das ist abgelesen statt erschlossen.
 - **Es gibt keine `pull_request`-Regel**, also keine Genehmigungspflicht.
