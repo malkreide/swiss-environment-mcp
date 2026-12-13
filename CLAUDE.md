@@ -177,19 +177,72 @@ geantwortet hat.
   tauge nicht als Beschreibung des heutigen Verhaltens. Das ist widerlegt, in
   abgewandelter Form: Am 29.8. endete der Satz mit «An org admin must connect
   the Claude GitHub App for this organization» (auf welchem Pfad, ist nicht
-  festgehalten), heute nennt er das Repository
-  und verweist auf `add_repo` statt auf einen Admin. Die Messung vom 19.9.
-  enthielt keinen Pfad eines fremden Repos; das erklärt wahrscheinlich, warum
-  der Text damals nicht kam. Belegt ist es nicht. Ob `add_repo` die zwei
-  Anfragen freischaltet, ist nicht ausprobiert — es ändert den Zustand der
-  Session.
+  festgehalten), heute nennt er das Repository und verweist auf `add_repo`
+  statt auf einen Admin. Die Messung vom 19.9. enthielt keinen Pfad eines
+  fremden Repos; das erklärt wahrscheinlich, warum der Text damals nicht kam.
+  Belegt ist es nicht.
+
+  **`add_repo` schaltet frei, aber nur mit `access: "push"`.** Am 13.12.2026
+  ausprobiert, mit denselben Anfragen auf `register-mcp` und dazu
+  `labels/dependencies`:
+
+  | Zeitpunkt (UTC) | `branches/main`, `labels`, `labels/dependencies` |
+  |---|---|
+  | 16:19, vorher | 403 vom Proxy |
+  | 16:19, nach `add_repo` mit der Vorgabe `read` | 403 vom Proxy, unverändert |
+  | 16:55, nach `add_repo` mit `access: "push"` | 200, mit `x-github-request-id` |
+
+  Mit `read` hängt `add_repo` ein öffentliches Repo gar nicht an. Die Antwort
+  lautet `status: read_available`: Lesen per git laufe ohnehin über den
+  git-Proxy. Das stimmt — `git ls-remote` ging schon vorher —, der API hilft
+  es aber nicht. Erst `push` hängt das Repo mit Zugangsdaten an
+  (`status: appended`); die erste Messung danach ging durch. `push` gibt der
+  Session für ihren Rest Schreibrecht auf das Repo. In dieser Umgebung lief der
+  Aufruf erst nach ausdrücklicher Freigabe durch den Menschen; der erste
+  Versuch wurde abgelehnt.
+
+  Danach gelten dieselben zwei Schichten wie beim eigenen Repo.
+  `register-mcp/branches/main/protection` antwortete mit 403 «Resource not
+  accessible by integration», jetzt mit GitHub-Kopfzeile: Das ist die
+  Token-Schicht, nicht mehr der Proxy.
+
+  Durchschaubar ist ein angehängtes Repo damit nur zum Teil. `register-mcp`
+  meldet `protected: true`, aber `rulesets` (auch mit `includes_parents=true`)
+  und `rules/branches/main` liefern leere Listen: Der Schutz dort kommt nicht
+  aus einem Ruleset, sondern aus dem klassischen Branch-Schutz. Die
+  Ruleset-Abfrage aus Teil 2 trägt nur in Repos, die ihren Schutz über
+  Rulesets führen.
+
+  Einen Teil des klassischen Schutzes zeigt aber schon `branches/<branch>`,
+  im Feld `protection`; oben wurde diese Antwort nur auf `protected` gekürzt.
+  Am 13.12.2026, 17:01 UTC:
+
+  | Repo | `protection.enabled` | `protection.required_status_checks` |
+  |---|---|---|
+  | `register-mcp` (klassischer Schutz) | `true` | `enforcement_level: off`, keine Kontexte |
+  | `swiss-environment-mcp` (Ruleset mit fünf Pflicht-Checks) | `false` | `enforcement_level: off`, keine Kontexte |
+
+  Die zweite Zeile ist die Kontrolle: Das Feld kennt nur den klassischen
+  Schutz, Rulesets erscheinen dort nicht. `register-mcp` hat also klassischen
+  Schutz, aber **keine** Pflicht-Checks. Gesehen ist damit nur der leere Fall;
+  dass eingetragene Kontexte dort auftauchen, ist an keinem Repo gemessen. Den
+  Rest des klassischen Schutzes zeigt nur `protection`, und das antwortet mit
+  403: Review-Pflicht, Geltung für Admins, Force-Push und Löschen bleiben
+  verborgen.
+
+  Ein Merge-Versuch («Bei einem blockierten PR nennt der Merge-Versuch den
+  Blocker») kam am 13.12. nicht in Frage. `register-mcp` hatte keinen offenen
+  PR, und ohne Pflicht-Checks könnte ein Versuch tatsächlich mergen. Gefahrlos
+  wäre er nur mit einer falschen `sha` im Aufruf, die das Mergen verhindert.
+  Ob die Absage dann noch den Schutz nennt oder nur die SHA, ist nicht
+  ausprobiert.
 
   Drei Absagen, zwei Absender — Stand 12.12.2026:
 
   | Text beginnt mit | Absender | Fall | `x-github-request-id` |
   |---|---|---|---|
   | `Resource not accessible by integration` | GitHub (Token) | erlaubte Route, fehlende Berechtigung | vorhanden |
-  | `GitHub access to this repository is not enabled` | Proxy | fremdes Repo | fehlt |
+  | `GitHub access to this repository is not enabled` | Proxy | fremdes Repo, nicht mit `push` angehängt | fehlt |
   | `This GitHub API path is not available` | Proxy | keine Repo-Route | fehlt |
 
   Die Kopfzeile ist das zweite Merkmal für den Fall, dass sich ein Text
@@ -299,8 +352,11 @@ Merge-Konflikt: GitHub berechnet dafür keinen Merge-Commit und startet nichts.
 **Bei einem blockierten PR nennt der Merge-Versuch den Blocker, jede Ableitung
 rät.** `mergeable_state: blocked` bei grüner CI heisst: ein required Kontext
 fehlt oder steht nicht auf grün. Welcher, sagt die Einstellung — und die sperrt
-der Agent-Proxy mit HTTP 403, ein MCP-Werkzeug dafür gibt es nicht. Der Ausweg
-ist nicht Indizienarbeit, sondern ein Merge-Versuch über die API:
+der Agent-Proxy mit HTTP 403, ein MCP-Werkzeug dafür gibt es nicht. (Ganz
+verschlossen ist sie nicht mehr: Rulesets sind abfragbar, siehe Teil 2, und
+beim klassischen Schutz zeigt `branches/<branch>` die Pflicht-Checks, siehe
+oben bei `add_repo`.) Der Ausweg ist nicht Indizienarbeit, sondern ein
+Merge-Versuch über die API:
 
 ```
 PUT /repos/<owner>/<repo>/pulls/<n>/merge
@@ -318,6 +374,12 @@ worden war und seinen required Kontext ohne Berichterstatter zurückliess:
 | `register-mcp` | `Codex hat den PR angesehen` | Check-Run |
 | `srgssr-mcp` | `review-abgeschlossen` | Check-Run |
 | `fedlex-mcp` | `Codex hat diesen Head geprueft` | Check-Run |
+
+Der Eintrag für `register-mcp` ist überholt. Am 13.12.2026 trug `main` dort
+keine Pflicht-Checks mehr: `branches/main` meldet unter
+`protection.required_status_checks` `enforcement_level: off` und keine
+Kontexte (siehe oben bei `add_repo`). Wann der Kontext gestrichen wurde, ist
+nicht gemessen. `srgssr-mcp` und `fedlex-mcp` sind nicht nachgemessen.
 
 **Warum Ableiten hier systematisch fehlgeht.** GitHub nimmt als Check-Run-Name
 den **Job**-Namen, nicht den des Workflows. Zwei der drei Kontexte enthalten die
