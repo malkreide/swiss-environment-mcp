@@ -177,19 +177,50 @@ geantwortet hat.
   tauge nicht als Beschreibung des heutigen Verhaltens. Das ist widerlegt, in
   abgewandelter Form: Am 29.8. endete der Satz mit «An org admin must connect
   the Claude GitHub App for this organization» (auf welchem Pfad, ist nicht
-  festgehalten), heute nennt er das Repository
-  und verweist auf `add_repo` statt auf einen Admin. Die Messung vom 19.9.
-  enthielt keinen Pfad eines fremden Repos; das erklärt wahrscheinlich, warum
-  der Text damals nicht kam. Belegt ist es nicht. Ob `add_repo` die zwei
-  Anfragen freischaltet, ist nicht ausprobiert — es ändert den Zustand der
-  Session.
+  festgehalten), heute nennt er das Repository und verweist auf `add_repo`
+  statt auf einen Admin. Die Messung vom 19.9. enthielt keinen Pfad eines
+  fremden Repos; das erklärt wahrscheinlich, warum der Text damals nicht kam.
+  Belegt ist es nicht.
+
+  **`add_repo` schaltet frei, aber nur mit `access: "push"`.** Am 13.12.2026
+  ausprobiert, mit denselben Anfragen auf `register-mcp` und dazu
+  `labels/dependencies`:
+
+  | Zeitpunkt (UTC) | `branches/main`, `labels`, `labels/dependencies` |
+  |---|---|
+  | 16:19, vorher | 403 vom Proxy |
+  | 16:19, nach `add_repo` mit der Vorgabe `read` | 403 vom Proxy, unverändert |
+  | 16:55, nach `add_repo` mit `access: "push"` | 200, mit `x-github-request-id` |
+
+  Mit `read` hängt `add_repo` ein öffentliches Repo gar nicht an. Die Antwort
+  lautet `status: read_available`: Lesen per git laufe ohnehin über den
+  git-Proxy. Das stimmt — `git ls-remote` ging schon vorher —, der API hilft
+  es aber nicht. Erst `push` hängt das Repo mit Zugangsdaten an
+  (`status: appended`); die erste Messung danach ging durch. `push` gibt der
+  Session für ihren Rest Schreibrecht auf das Repo. In dieser Umgebung lief der
+  Aufruf erst nach ausdrücklicher Freigabe durch den Menschen; der erste
+  Versuch wurde abgelehnt.
+
+  Danach gelten dieselben zwei Schichten wie beim eigenen Repo.
+  `register-mcp/branches/main/protection` antwortete mit 403 «Resource not
+  accessible by integration», jetzt mit GitHub-Kopfzeile: Das ist die
+  Token-Schicht, nicht mehr der Proxy.
+
+  Durchschaubar ist ein angehängtes Repo damit noch nicht. `register-mcp`
+  meldet `protected: true`, aber `rulesets` (auch mit `includes_parents=true`)
+  und `rules/branches/main` liefern leere Listen. Der Schutz dort kommt also
+  nicht aus einem Ruleset, sondern aus dem klassischen Branch-Schutz, und den
+  zeigt nur `protection`, das mit 403 antwortet. Die Ruleset-Abfrage aus
+  Teil 2 trägt nur in Repos, die ihren Schutz über Rulesets führen. Was dort
+  required ist, sagt dann nur noch der Merge-Versuch («Bei einem blockierten PR
+  nennt der Merge-Versuch den Blocker»).
 
   Drei Absagen, zwei Absender — Stand 12.12.2026:
 
   | Text beginnt mit | Absender | Fall | `x-github-request-id` |
   |---|---|---|---|
   | `Resource not accessible by integration` | GitHub (Token) | erlaubte Route, fehlende Berechtigung | vorhanden |
-  | `GitHub access to this repository is not enabled` | Proxy | fremdes Repo | fehlt |
+  | `GitHub access to this repository is not enabled` | Proxy | fremdes Repo, nicht mit `push` angehängt | fehlt |
   | `This GitHub API path is not available` | Proxy | keine Repo-Route | fehlt |
 
   Die Kopfzeile ist das zweite Merkmal für den Fall, dass sich ein Text
