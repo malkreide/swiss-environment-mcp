@@ -443,13 +443,14 @@ curl -sS https://api.github.com/repos/<owner>/<repo>/rulesets
 curl -sS https://api.github.com/repos/<owner>/<repo>/rulesets/<id>
 ```
 
-Stand **14.11.2026** (gemessen 09:57 UTC) läuft hier genau **ein** Ruleset,
+Stand **14.11.2026** (gemessen 09:57 UTC; am 13.12.2026 nachgemessen, dieselben
+Regeln und Kontexte) läuft hier genau **ein** Ruleset,
 `enforcement: active`. Vererbte Rulesets aus der Organisation gibt es keine
 (mit `?includes_parents=true` geprüft):
 
 | Ruleset | gilt für | Regeln |
 |---|---|---|
-| `main` | `refs/heads/main` | `deletion`, `non_fast_forward`, required status checks (Liste unten) |
+| `main` | `refs/heads/main` | `deletion`, `non_fast_forward`, required status checks (Liste unten, **strict**) |
 
 Required auf `main` sind fünf Kontexte — genau die Jobs, die auf jedem PR
 gegen `main` berichten:
@@ -461,6 +462,39 @@ test (3.11)
 test (3.12)
 test (3.13)
 ```
+
+**Grün auf einem alten Stand von `main` reicht nicht.** Die Regel trägt
+`strict_required_status_checks_policy: true` (gemessen 13.12.2026, 10:07 UTC).
+GitHub beschreibt den Parameter so:
+
+```
+Whether pull requests targeting a matching branch must be tested with the
+latest code.
+```
+
+Im UI heisst er «Require branches to be up to date before merging»; ein PR
+muss also auf dem neuesten Stand von `main` sein, bevor er gemergt werden kann.
+Die Doku zu den Rulesets nennt das **die Vorgabe**: «This is the default
+behavior for required status checks.» Dieselbe Frage wie bei `labels:` in
+Teil 1 — was gilt, wenn man nichts einstellt. Ob hier jemand bewusst «strict»
+gewählt hat, ist nicht festgehalten.
+
+Am 14.11. stand der Parameter hier nicht, obwohl er damals vermutlich schon
+galt: `updated_at` des Rulesets ist der 20.09.2026, 19:04 MESZ. Das trägt nur,
+wenn `updated_at` jede Änderung an den Regeln erfasst; geprüft ist das nicht.
+
+Wie das im Betrieb aussieht, zeigt der 12.12.2026:
+
+| Zeit (UTC) | Schritt |
+|---|---|
+| 02.12., 00:07 | #156 (Dependabot, ruff) eröffnet, alle Checks grün |
+| 12.12., 18:52:20 | #157 gemergt; #156 liegt damit hinter `main` |
+| 18:52:32 | `main` per Merge-Commit in den Branch von #156 (`34669fe`, im Web angelegt, Text von «Update branch») |
+| 18:52:38 | alle sechs Checks starten neu, auf dem neuen Head |
+| 18:53:43 | #156 gemergt |
+
+Ob GitHub den Merge ohne das Update verweigert hätte, ist nicht ausprobiert.
+Der Ablauf passt zur Regel, belegt ist der Zusammenhang nicht.
 
 **Verlässlicher als die Ruleset-Liste ist die Abfrage pro Branch.** Sie liefert
 die Regeln, die auf einem Branch tatsächlich greifen, gleich aus welchem Ruleset
@@ -490,7 +524,7 @@ und sieben Kontexte:
   vom 14.11.2026. Soll der Schutz zurück, muss ein Mensch das Ruleset in den
   Einstellungen neu anlegen.
 
-**Vier Dinge, die daraus folgen:**
+**Fünf Dinge, die daraus folgen:**
 
 - **Ein Kontext im Ruleset und der Name des Jobs, der ihn setzt, sind zwei
   Dinge.** Wer den Jobnamen ändert, ohne das Ruleset mitzuziehen, hinterlässt
@@ -499,6 +533,13 @@ und sieben Kontexte:
 - **`image-size` ist nicht required.** Ein Doku-PR wird davon nicht gehalten,
   und das ist abgelesen statt erschlossen.
 - **Es gibt keine `pull_request`-Regel**, also keine Genehmigungspflicht.
+- **Jeder Merge nach `main` setzt alle anderen offenen PRs zurück.** Ein grüner
+  PR, dessen Basis sich bewegt hat, ist nicht fertig, auch ohne Konflikt:
+  Vor dem Merge kommt `main` in den Branch, und die fünf Kontexte laufen neu.
+  Wer zwei PRs nacheinander mergt, wartet also zwischen den beiden eine ganze
+  CI-Runde ab. Der Weg ist derselbe wie unten unter «Force-Push»:
+  `git merge origin/main`, oder «Update branch» in der Standardform, das genau
+  einen solchen Merge-Commit anlegt. Kein Rebase.
 - **Arbeitsbranches sind ungeschützt.** Sie melden `protected: false`, und
   `rules/branches/<branch>` liefert für sie eine leere Liste. Dass Force-Push
   und Löschen dort durchgingen, ist daraus abgelesen, nicht mit einem
