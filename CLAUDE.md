@@ -206,14 +206,36 @@ geantwortet hat.
   accessible by integration», jetzt mit GitHub-Kopfzeile: Das ist die
   Token-Schicht, nicht mehr der Proxy.
 
-  Durchschaubar ist ein angehängtes Repo damit noch nicht. `register-mcp`
+  Durchschaubar ist ein angehängtes Repo damit nur zum Teil. `register-mcp`
   meldet `protected: true`, aber `rulesets` (auch mit `includes_parents=true`)
-  und `rules/branches/main` liefern leere Listen. Der Schutz dort kommt also
-  nicht aus einem Ruleset, sondern aus dem klassischen Branch-Schutz, und den
-  zeigt nur `protection`, das mit 403 antwortet. Die Ruleset-Abfrage aus
-  Teil 2 trägt nur in Repos, die ihren Schutz über Rulesets führen. Was dort
-  required ist, sagt dann nur noch der Merge-Versuch («Bei einem blockierten PR
-  nennt der Merge-Versuch den Blocker»).
+  und `rules/branches/main` liefern leere Listen: Der Schutz dort kommt nicht
+  aus einem Ruleset, sondern aus dem klassischen Branch-Schutz. Die
+  Ruleset-Abfrage aus Teil 2 trägt nur in Repos, die ihren Schutz über
+  Rulesets führen.
+
+  Einen Teil des klassischen Schutzes zeigt aber schon `branches/<branch>`,
+  im Feld `protection`; oben wurde diese Antwort nur auf `protected` gekürzt.
+  Am 13.12.2026, 17:01 UTC:
+
+  | Repo | `protection.enabled` | `protection.required_status_checks` |
+  |---|---|---|
+  | `register-mcp` (klassischer Schutz) | `true` | `enforcement_level: off`, keine Kontexte |
+  | `swiss-environment-mcp` (Ruleset mit fünf Pflicht-Checks) | `false` | `enforcement_level: off`, keine Kontexte |
+
+  Die zweite Zeile ist die Kontrolle: Das Feld kennt nur den klassischen
+  Schutz, Rulesets erscheinen dort nicht. `register-mcp` hat also klassischen
+  Schutz, aber **keine** Pflicht-Checks. Gesehen ist damit nur der leere Fall;
+  dass eingetragene Kontexte dort auftauchen, ist an keinem Repo gemessen. Den
+  Rest des klassischen Schutzes zeigt nur `protection`, und das antwortet mit
+  403: Review-Pflicht, Geltung für Admins, Force-Push und Löschen bleiben
+  verborgen.
+
+  Ein Merge-Versuch («Bei einem blockierten PR nennt der Merge-Versuch den
+  Blocker») kam am 13.12. nicht in Frage. `register-mcp` hatte keinen offenen
+  PR, und ohne Pflicht-Checks könnte ein Versuch tatsächlich mergen. Gefahrlos
+  wäre er nur mit einer falschen `sha` im Aufruf, die das Mergen verhindert.
+  Ob die Absage dann noch den Schutz nennt oder nur die SHA, ist nicht
+  ausprobiert.
 
   Drei Absagen, zwei Absender — Stand 12.12.2026:
 
@@ -330,8 +352,11 @@ Merge-Konflikt: GitHub berechnet dafür keinen Merge-Commit und startet nichts.
 **Bei einem blockierten PR nennt der Merge-Versuch den Blocker, jede Ableitung
 rät.** `mergeable_state: blocked` bei grüner CI heisst: ein required Kontext
 fehlt oder steht nicht auf grün. Welcher, sagt die Einstellung — und die sperrt
-der Agent-Proxy mit HTTP 403, ein MCP-Werkzeug dafür gibt es nicht. Der Ausweg
-ist nicht Indizienarbeit, sondern ein Merge-Versuch über die API:
+der Agent-Proxy mit HTTP 403, ein MCP-Werkzeug dafür gibt es nicht. (Ganz
+verschlossen ist sie nicht mehr: Rulesets sind abfragbar, siehe Teil 2, und
+beim klassischen Schutz zeigt `branches/<branch>` die Pflicht-Checks, siehe
+oben bei `add_repo`.) Der Ausweg ist nicht Indizienarbeit, sondern ein
+Merge-Versuch über die API:
 
 ```
 PUT /repos/<owner>/<repo>/pulls/<n>/merge
@@ -349,6 +374,12 @@ worden war und seinen required Kontext ohne Berichterstatter zurückliess:
 | `register-mcp` | `Codex hat den PR angesehen` | Check-Run |
 | `srgssr-mcp` | `review-abgeschlossen` | Check-Run |
 | `fedlex-mcp` | `Codex hat diesen Head geprueft` | Check-Run |
+
+Der Eintrag für `register-mcp` ist überholt. Am 13.12.2026 trug `main` dort
+keine Pflicht-Checks mehr: `branches/main` meldet unter
+`protection.required_status_checks` `enforcement_level: off` und keine
+Kontexte (siehe oben bei `add_repo`). Wann der Kontext gestrichen wurde, ist
+nicht gemessen. `srgssr-mcp` und `fedlex-mcp` sind nicht nachgemessen.
 
 **Warum Ableiten hier systematisch fehlgeht.** GitHub nimmt als Check-Run-Name
 den **Job**-Namen, nicht den des Workflows. Zwei der drei Kontexte enthalten die
