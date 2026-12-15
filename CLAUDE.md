@@ -824,9 +824,10 @@ Was daraus folgt:
   Release mit Tippfehler endet jetzt in einem roten Build mit veröffentlichtem
   Tag, statt in einem Entwurf, den man vor dem Klick korrigiert.
 - **Der UI-Weg verliert den Release-Text, den der Workflow baut.** Der Text von
-  v0.7.2 beginnt mit der Überschrift `## [0.7.2] – 2026-11-26`, die neben dem
-  Titel doppelt steht, und ihm fehlt die Fusszeile mit dem Verweis aufs
-  CHANGELOG. Das Ziel heisst `main` statt eines Commits: Der Tag entsteht auf
+  v0.7.2 begann mit der Überschrift `## [0.7.2] – 2026-11-26`, die neben dem
+  Titel doppelt stand, und ihm fehlte die Fusszeile mit dem Verweis aufs
+  CHANGELOG (am 15.12.2026 nachgezogen, siehe unten). Das Ziel heisst `main`
+  statt eines Commits: Der Tag entsteht auf
   dem, was im Moment des Klicks auf `main` liegt, nicht auf dem geprüften
   Merge-Commit. Am 26.11. war das noch derselbe (`12c020f`); garantiert ist es
   nicht.
@@ -834,9 +835,10 @@ Was daraus folgt:
   v0.7.0 (20.09.2026) ist die Positivkontrolle: ein Lauf in der Liste von
   `draft-release.yml`, Autor `github-actions[bot]`, ein SHA als Ziel, ein Text
   ohne Überschrift und mit Fusszeile. v0.7.1 und v0.7.2 zeigen das Gegenteil:
-  Autor `malkreide`, Ziel `main`, Überschrift vorn. `created_at` eines Release
-  taugt dafür nicht: GitHub gibt dort das Datum des Commits an, nicht das der
-  Anlage.
+  Autor `malkreide`, Ziel `main`. Die Überschrift vorn war bis zum 15.12.2026
+  das dritte Merkmal; seit der Korrektur des Texts trägt nur noch die
+  Lauf-Liste, der Autor und das Ziel. `created_at` eines Release taugt dafür
+  nicht: GitHub gibt dort das Datum des Commits an, nicht das der Anlage.
 
 ```bash
 curl -sS "https://api.github.com/repos/<owner>/<repo>/actions/workflows/draft-release.yml/runs?per_page=3" \
@@ -849,6 +851,48 @@ Bei der Kontrolle nach v0.7.2 wurden nur die Ziele abgefragt — PyPI, Registry,
 Tag —, nicht der Weg; dass der Workflow gar nicht lief, fiel erst beim
 Nachtragen der Erfahrung in `meteoswiss-mcp` auf. Die zwei Abfragen oben
 gehören deshalb mit zur Nachkontrolle.
+
+**Ein Release-Text lässt sich nachträglich korrigieren, aber nicht vom
+Agenten.** Am 15.12.2026 bekamen v0.7.2 hier und v0.7.1 in `meteoswiss-mcp` den
+Text, den `draft-release.yml` gebaut hätte. Der Ablauf:
+
+1. **Den Text bauen wie der Workflow.** Den Abschnitt mit demselben `awk` aus
+   dem CHANGELOG auf `main` ziehen, dann eine Leerzeile, `---`, eine Leerzeile
+   und die Zeile «Vollständiges Änderungsprotokoll: [CHANGELOG.md](CHANGELOG.md)»
+   anhängen, genau wie der Schritt in `draft-release.yml`.
+2. **Gegen den Live-Text vergleichen, bevor man ihn ersetzt.** Bei v0.7.2 war
+   der Abschnitt Zeile für Zeile gleich dem Live-Text ohne dessen Überschrift:
+   Geändert hat sich also nur die Form. Bei `meteoswiss-mcp` v0.7.1 war es
+   anders: Der Live-Text behauptete «über das neue `draft-release.yml`», und
+   die Korrektur stand vorher schon im CHANGELOG. Nur der Vergleich zeigt,
+   welcher der beiden Fälle vorliegt.
+3. **Ersetzen muss ein Mensch.** Ein `PATCH` auf den Release aus der Session
+   kam am 14.12.2026 mit HTTP 403 zurück:
+
+   ```
+   Creating, editing, or deleting releases is not permitted for this session type.
+   ```
+
+   Der Verweis in der Antwort zeigt auf `docs.anthropic.com`; die Absage kommt
+   also vom Proxy, nicht von GitHub (die Kopfzeile `x-github-request-id` wurde
+   dabei nicht geprüft). Sie ist eine vierte Absage neben den drei aus Teil 1,
+   und wie dort gilt: nicht umgehen. Gewirkt hat beim Menschen
+   `gh release edit v<version> -R <owner>/<repo> --notes-file <datei>`, mit
+   einer Datei, die auf **seinem** Rechner liegt; ein Pfad im Scratchpad der
+   Session existiert dort nicht.
+4. **Die API ist die Quittung, nicht die Rückmeldung.** Bei `meteoswiss-mcp`
+   hiess es zweimal «Text eingefügt» (im Web-Editor), und die API meldete
+   beide Male den alten Text mit unverändertem `updated_at`. Warum, ist nicht
+   geklärt. Erst `gh release edit` kam an. Geprüft wird mit
+   `-H "Cache-Control: no-cache"`, an `updated_at` (nicht `created_at`), am
+   neuen Satz und an der Fusszeile.
+
+Gemessen danach: v0.7.2 `updated_at` 2026-12-15, 04:30:52 UTC, der Text gleich
+der gebauten Datei bis auf eine Leerzeile am Ende, die `gh` anhängt. Der Tag
+blieb auf `12c020f`. **Das Bearbeiten löst keinen Release aus:** `publish.yml`
+hört nur auf `release: types: [published]`, und der letzte Lauf blieb der vom
+26.11.2026. Autor und Ziel ändern sich durch das Bearbeiten nicht; die Herkunft
+aus dem UI bleibt damit ablesbar.
 
 **Ein grüner Publish-Lauf ist kein Beleg.** Am 22.11.2026 waren alle drei Jobs
 grün, und die Registry führte trotzdem die Vorversion. Nach jedem Release beide
