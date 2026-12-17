@@ -894,7 +894,7 @@ hört nur auf `release: types: [published]`, und der letzte Lauf blieb der vom
 26.11.2026. Autor und Ziel ändern sich durch das Bearbeiten nicht; die Herkunft
 aus dem UI bleibt damit ablesbar.
 
-**Die älteren Releases, am 16.12.2026 durchgesehen.** Alle 12 Releases hier und
+**Die älteren Releases, am 15.12.2026 durchgesehen.** Alle 12 Releases hier und
 die 10 von `meteoswiss-mcp` wurden gegen den `awk`-Auszug aus dem CHANGELOG auf
 `main`, gegen die Tags, gegen `pyproject.toml` am Tag und gegen die Uploads auf
 PyPI geprüft. Für dieses Repo:
@@ -911,7 +911,9 @@ UTC, zusammen mit neun in `meteoswiss-mcp`: ein Skript des Menschen, das je
 Datei `gh release edit` aufruft. Gemessen danach wie oben: alle 17 Texte gleich
 den Dateien, Tags, Status, Autor und Ziel unverändert, kein neuer Lauf von
 `publish.yml`. Die Formfälle tragen jetzt den Workflow-Text, v0.2.0 seinen
-handgeschriebenen Text mit korrigiertem ersten Satz und datiertem Vermerk.
+handgeschriebenen Text mit korrigiertem ersten Satz und datiertem Vermerk. Der
+Vermerk nennt den 15.12.2026, den Tag, an dem er geschrieben wurde; auf GitHub
+steht er seit dem 17.12.
 Handgeschriebene Texte aus der Zeit vor dem Workflow wurden nur so weit
 geändert, wie ein Fehler belegt war, und nicht durch den CHANGELOG-Abschnitt
 ersetzt.
