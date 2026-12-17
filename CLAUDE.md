@@ -894,6 +894,63 @@ hört nur auf `release: types: [published]`, und der letzte Lauf blieb der vom
 26.11.2026. Autor und Ziel ändern sich durch das Bearbeiten nicht; die Herkunft
 aus dem UI bleibt damit ablesbar.
 
+**Die älteren Releases, am 16.12.2026 durchgesehen.** Alle 12 Releases hier und
+die 10 von `meteoswiss-mcp` wurden gegen den `awk`-Auszug aus dem CHANGELOG auf
+`main`, gegen die Tags, gegen `pyproject.toml` am Tag und gegen die Uploads auf
+PyPI geprüft. Für dieses Repo:
+
+| Befund | Releases |
+|---|---|
+| stimmt | v0.7.2, v0.7.0 |
+| nur Form: Überschrift vorn, keine Fusszeile, sonst Zeile für Zeile der CHANGELOG-Abschnitt | `V0.7.1`, v0.6.0, v0.5.3, v0.5.2, v0.5.1, v0.5.0, v0.4.1 |
+| Inhalt falsch | v0.2.0: «Erster getaggter Release», obwohl v0.1.0 am 29.03.2026 getaggt, veröffentlicht und auf PyPI war |
+| eigener Kurztext, kein Fehler belegt | v0.4.0, v0.1.0 |
+
+Die acht Korrekturen hier liefen am 17.12.2026 zwischen 05:18:22 und 05:18:30
+UTC, zusammen mit neun in `meteoswiss-mcp`: ein Skript des Menschen, das je
+Datei `gh release edit` aufruft. Gemessen danach wie oben: alle 17 Texte gleich
+den Dateien, Tags, Status, Autor und Ziel unverändert, kein neuer Lauf von
+`publish.yml`. Die Formfälle tragen jetzt den Workflow-Text, v0.2.0 seinen
+handgeschriebenen Text mit korrigiertem ersten Satz und datiertem Vermerk.
+Handgeschriebene Texte aus der Zeit vor dem Workflow wurden nur so weit
+geändert, wie ein Fehler belegt war, und nicht durch den CHANGELOG-Abschnitt
+ersetzt.
+
+Was dabei aufgefallen ist:
+
+- **Texte aus dem Release-UI tragen CRLF-Zeilenenden**, der `awk`-Auszug nicht.
+  Vor dem Vergleich `tr -d '\r'`, sonst weicht jede Zeile ab.
+- **Eine Abweichung um genau die Fusszeile ist ein Fehler des Vergleichs.** Der
+  erste Durchlauf meldete bei v0.7.2 und v0.7.0 je vier abweichende Zeilen: Das
+  Abschneiden der Fusszeile scheiterte an einer Leerzeile dahinter. Beide
+  Releases waren richtig.
+- **Ein Lauf in der Liste von `draft-release.yml` ist kein Beleg für einen
+  Release aus dem Workflow.** Am 28.07.2026 lief er dreimal mit Erfolg, am
+  03.08. einmal mit Fehler. Die Releases v0.5.0 und v0.6.0 vom selben Tag
+  stammen trotzdem von `malkreide` mit Ziel `main`, und einen Entwurf gibt es
+  heute keinen. Was die Läufe angelegt haben, ist nicht mehr zu klären: Ihre
+  Logs liefern HTTP 410. Die Lauf-Liste zählt also nur zusammen mit Autor und
+  Ziel.
+- **Tag-Name und Paketversion sind zwei Dinge.** In `meteoswiss-mcp` liegt
+  `v0.2.0` auf einem Commit mit `version = "0.1.0"` und hat das Paket 0.1.0 auf
+  PyPI gebracht, `v0.2.1` das Paket 0.2.0; ein Paket 0.2.1 gibt es nicht.
+  Dieselbe Klasse wie `V0.7.1`. Belegt ist es nur über `pyproject.toml` am Tag
+  und den Lauf «Publish to PyPI», den der Release auslöste. Seit #150 verhindert
+  `scripts/release_version.py` das hier.
+- **Zu vier Tags gibt es keinen Release:** hier `v0.2.2` und `v0.2.3`, in
+  `meteoswiss-mcp` `v0.3.2` und `v0.3.3`. Auf PyPI liegen trotzdem 0.2.3 und
+  0.3.3. Die Tag-Liste und die Release-Liste sind zwei Abfragen:
+
+  ```bash
+  curl -sS "https://api.github.com/repos/<owner>/<repo>/tags?per_page=100" | jq -r '.[].name'
+  curl -sS "https://api.github.com/repos/<owner>/<repo>/releases?per_page=100" | jq -r '.[].tag_name'
+  ```
+
+- **Die Meldung «durch» ist keine Quittung, wie oben unter 4.** Eine Kontrolle
+  am 16.12.2026 um 08:24 UTC fand alle 17 Texte unverändert, mit frischer
+  Antwort (die Positivkontrolle v0.7.2 zeigte ihre Änderung vom 15.12.). Die
+  `updated_at` der korrigierten Releases stammen alle vom 17.12., 05:18 UTC.
+
 **Ein grüner Publish-Lauf ist kein Beleg.** Am 22.11.2026 waren alle drei Jobs
 grün, und die Registry führte trotzdem die Vorversion. Nach jedem Release beide
 Ziele selbst abfragen:
